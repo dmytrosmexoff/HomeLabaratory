@@ -1,0 +1,24 @@
+manifestVersion: 1
+id: homelabaratory-garage-vehicle-tracker
+category: automation
+name: Garage Journal
+version: "1.13.4"
+tagline: Учёт обслуживания автомобиля, мотоцикла и мопеда
+description: >-
+  Журнал обслуживания транспорта с хранением данных в MySQL.
+  Список расходников по категориям, история замен со стоимостью и комментариями
+  (место замены, ссылка на Google Карты), график пробега по дням,
+  сроки страховки и техосмотра, интерфейс и отчёт для печати на русском, английском, украинском и японском языках.
+developer: Garage
+website: https://example.com
+dependencies: []
+repo: https://github.com/YOUR_NAME/umbrel-garage
+support: https://github.com/YOUR_NAME/umbrel-garage/issues
+port: 3000
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+releaseNotes: "Главная страница: сцена с автодорогой, морем, парусником и гидроциклом; вход и регистрация на одном экране (меняются только поля); после входа открывается основной сайт."
+submitter: YOUR_NAME
+submission: https://github.com/YOUR_NAME/umbrel-garage

@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSH Runner</title>
+<style>
+:root{--bg:#12161c;--panel:#1a2029;--line:#2a3340;--text:#dce3ec;--dim:#8793a3;--accent:#6aa6ff;--ok:#5fbf8f;--err:#e86a6a;--wait:#e8b44f;
+--mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;align-items:baseline;gap:12px;margin-bottom:16px}
+h1{font-size:22px;margin:0}
+#live{font-size:13px;color:var(--dim)} #live.on{color:var(--ok)}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:20px}
+nav button{background:none;border:0;color:var(--dim);padding:10px 14px;font:inherit;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+nav button.on{color:var(--text);border-color:var(--accent)}
+h2{font-size:16px;margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+h2 .sp{flex:1}
+textarea,input,select{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:9px 11px;font:inherit}
+textarea,.mono{font-family:var(--mono);font-size:13.5px}
+textarea:focus,input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--dim)}
+button.primary{background:var(--accent);color:#0b1220;border-color:var(--accent);font-weight:600}
+button.danger{color:var(--err)} button.small{padding:3px 9px;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hint{color:var(--dim);font-size:13px;margin:6px 0 0}
+.job{border:1px solid var(--line);border-radius:8px;background:var(--panel);margin-bottom:8px}
+.job summary{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;list-style:none}
+.job summary::-webkit-details-marker{display:none}
+.job summary::before{content:"▸";color:var(--dim);transition:transform .15s}
+.job[open] summary::before{transform:rotate(90deg)}
+.cmd{font-family:var(--mono);font-size:13.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{font-size:12.5px;padding:1px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.queued .st{color:var(--dim)} .running .st{color:var(--accent)} .done .st{color:var(--ok)} .failed .st{color:var(--err)} .cancelled .st{color:var(--wait)}
+.running{border-color:var(--accent)}
+.tm{color:var(--dim);font-size:12.5px;white-space:nowrap}
+.out{margin:0;padding:12px;border-top:1px solid var(--line);background:#0d1116;color:#cfd8e3;font:12.5px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:420px;overflow:auto;border-radius:0 0 8px 8px}
+.prompt{border-top:1px solid var(--line);background:rgba(232,180,79,.1);padding:10px 12px}
+.prompt .pt{font-family:var(--mono);font-size:13px;margin-bottom:8px;color:var(--wait)}
+.prompt .pb{display:flex;gap:8px}
+.send{display:flex;gap:8px;padding:8px 12px;border-top:1px solid var(--line)}
+.send input{font-family:var(--mono);font-size:13px}
+[hidden]{display:none!important}
+#queue:empty::before,#logs:empty::before,#a-list:empty::before{content:attr(data-empty);color:var(--dim);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 110px;gap:12px}
+label{display:block;font-size:14px;margin:14px 0 5px}
+.check{display:flex;align-items:center;gap:8px}.check input{width:auto}
+.pub{font-family:var(--mono);font-size:12.5px;word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px 11px}
+#msg{margin-top:14px;font-size:14px;white-space:pre-wrap} #msg.ok{color:var(--ok)} #msg.err{color:var(--err)}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:18px 0 0;padding:4px 14px 14px}
+legend{padding:0 6px;color:var(--dim);font-size:13px}
+.ai{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:7px 10px;margin-bottom:6px}
+.ai input{width:auto}.ai.off .cmd{opacity:.45;text-decoration:line-through}
+.fav{white-space:nowrap}
+@media (max-width:560px){.fav{display:none}}
+@media (max-width:560px){.tm{display:none}.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>SSH Runner</h1><span id="live">нет связи</span><span id="ver" class="tm"></span></header>
+<nav><button id="t-run" class="on">Команды</button><button id="t-auto">Автозапуск</button><button id="t-set">Настройки</button></nav>
+
+<section id="p-run">
+  <textarea id="cmds" rows="5" placeholder="Одна команда на строку. Строки с # игнорируются.&#10;sudo apt update&#10;sudo apt upgrade"></textarea>
+  <div class="row">
+    <button class="primary" id="add">Добавить в очередь</button>
+    <button id="pause">Пауза</button>
+    <button id="stop" class="danger">Прервать текущую</button>
+  </div>
+<label class="check" style="margin-top:12px"><input type="checkbox" class="ign"> Игнорировать ошибки: если команда завершилась с ошибкой, очередь продолжает выполняться</label>
+  <p class="hint">Команды выполняются строго по очереди на хосте. Если команда задаёт вопрос (да/нет или пароль), под ней появятся кнопки для ответа.</p>
+
+  <h2>Очередь <span class="sp"></span><button class="small" id="clearq">Очистить очередь</button></h2>
+  <div id="queue" data-empty="Очередь пуста."></div>
+
+  <h2>Логи <span class="sp"></span><button class="small" id="clearl">Очистить логи</button></h2>
+  <div id="logs" data-empty="Выполненных команд пока нет."></div>
+</section>
+
+<section id="p-auto" hidden>
+  <p class="hint" style="margin-top:0">Эти команды запоминаются и сами ставятся в очередь после включения сервера, когда SSH станет доступен. Выполняются по порядку, как обычная очередь.</p>
+<label class="check" style="margin-top:0"><input type="checkbox" class="ign"> Игнорировать ошибки: если команда завершилась с ошибкой, очередь продолжает выполняться</label>
+  <label class="check"><input type="checkbox" id="a-en"> Выполнять при включении сервера</label>
+  <label class="check"><input type="checkbox" id="a-boot"> Только после перезагрузки сервера (не при перезапуске приложения)</label>
+  <label for="a-delay">Задержка после запуска приложения, секунд</label>
+  <input id="a-delay" type="number" min="0" max="600">
+  <div id="a-status" class="hint"></div>
+  <h2>Команды автозапуска <span class="sp"></span><button class="small danger" id="a-clear">Удалить все</button><button class="small" id="a-run">Выполнить сейчас</button></h2>
+  <div id="a-list" data-empty="Список пуст. Добавьте команды ниже или нажмите «В автозапуск» у любой команды в логах."></div>
+  <label for="a-new">Добавить команды (по одной на строку)</label>
+  <textarea id="a-new" rows="3" placeholder="sudo systemctl restart something"></textarea>
+  <div class="row"><button class="primary" id="a-add">Добавить в автозапуск</button></div>
+</section>
+
+<section id="p-set" hidden>
+  <fieldset><legend>Подключение к хосту</legend>
+    <div class="grid">
+      <div><label for="host">Адрес</label><input id="host" autocomplete="off"></div>
+      <div><label for="port">Порт</label><input id="port" type="number"></div>
+    </div>
+    <label for="user">Пользователь</label><input id="user" autocomplete="off">
+    <label for="auth">Способ входа</label>
+    <select id="auth"><option value="password">Пароль</option><option value="key">SSH-ключ</option></select>
+    <div id="a-pass"><label for="pass">Пароль</label><input id="pass" type="password" autocomplete="new-password"></div>
+    <div id="a-key" hidden>
+      <label for="pkey">Приватный ключ (вставьте свой, оставьте пустым чтобы не менять)</label>
+      <textarea id="pkey" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+      <div class="row"><button id="keygen">Сгенерировать новый ключ</button></div>
+      <div id="pubwrap" hidden>
+        <label>Публичный ключ</label><div class="pub" id="pub"></div>
+        <label for="ipass">Пароль пользователя для установки ключа на хост (не сохраняется)</label>
+        <input id="ipass" type="password" autocomplete="new-password">
+        <div class="row"><button id="install">Установить ключ на хост</button></div>
+      </div>
+    </div>
+  </fieldset>
+  <fieldset><legend>Автоматические ответы</legend>
+    <label for="sudo">Пароль sudo</label>
+    <input id="sudo" type="password" autocomplete="new-password">
+    <label class="check"><input type="checkbox" id="asudo"> Автоматически вводить пароль sudo</label>
+    <p class="hint">Пароль подставляется только в запросы вида «[sudo] password for …». Не более двух попыток на команду, дальше ответ вводите вручную.</p>
+    <div class="row"><button id="sudoclear" class="small danger">Удалить сохранённый пароль</button></div>
+    <label class="check" style="margin-top:18px"><input type="checkbox" id="ayes"> Автоматически отвечать «да» на все вопросы (Y/n, yes/no, continue?)</label>
+    <p class="hint">Работает для всех команд, включая автозапуск. Подтверждается и удаление, и перезапись, поэтому включайте, только если уверены в своих командах.</p>
+  </fieldset>
+  <fieldset><legend>Выполнение</legend>
+    <label for="tmo">Таймаут одной команды, секунд (0 — без ограничения)</label>
+    <input id="tmo" type="number" min="0">
+  </fieldset>
+  <div class="row"><button class="primary" id="save">Сохранить настройки</button><button id="test">Проверить подключение</button></div>
+  <div id="msg"></div>
+</section>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const api=(u,m='GET',b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json().catch(()=>({})));
+const LABEL={queued:'в очереди',running:'выполняется',done:'готово',failed:'ошибка',cancelled:'прервано'};
+const jobs=new Map(); let paused=false;
+
+// вкладки
+const TABS=[['#t-run','#p-run'],['#t-auto','#p-auto'],['#t-set','#p-set']];
+for(const [t,p] of TABS) $(t).onclick=()=>{for(const [a,b] of TABS){$(a).classList.toggle('on',a===t);$(b).hidden=b!==p}};
+
+// ---------- карточки команд ----------
+function make(m){
+  const d=document.createElement('details'); d.className='job';
+  d.innerHTML=`<summary><span class="st"></span><span class="cmd"></span><span class="tm"></span><button class="small fav" title="Запомнить и выполнять после включения сервера">В автозапуск</button><button class="small x" title="Удалить">✕</button></summary>
+  <div class="prompt" hidden><div class="pt"></div><div class="pb"><button class="primary yes">Да</button><button class="no">Нет</button></div></div>
+  <pre class="out"></pre>
+  <form class="send"><input autocomplete="off" placeholder="Отправить ввод в команду"><button>Отправить</button></form>`;
+  const e={m,el:d,loaded:false,text:''};
+  d.addEventListener('toggle',()=>{if(d.open&&!e.loaded)loadOut(e)});
+  d.querySelector('.x').onclick=ev=>{ev.preventDefault();ev.stopPropagation();api('/api/jobs/'+e.m.id,'DELETE')};
+  d.querySelector('.fav').onclick=async ev=>{ev.preventDefault();ev.stopPropagation();const b=ev.target;
+    await sync('/api/startup/add',{cmd:e.m.cmd});b.textContent='Добавлено';setTimeout(()=>b.textContent='В автозапуск',1500)};
+  d.querySelector('.yes').onclick=()=>api('/api/answer','POST',{text:'y'});
+  d.querySelector('.no').onclick=()=>api('/api/answer','POST',{text:'n'});
+  d.querySelector('.send').onsubmit=ev=>{ev.preventDefault();const i=ev.target.querySelector('input');api('/api/answer','POST',{text:i.value});i.value=''};
+  return e;
+}
+async function loadOut(e){
+  const r=await api('/api/jobs/'+e.m.id); e.text=r.output||''; e.loaded=true;
+  const pre=e.el.querySelector('.out'); pre.textContent=e.text||'(вывода пока нет)'; pre.scrollTop=pre.scrollHeight;
+}
+const fmt=ms=>new Date(ms).toLocaleTimeString();
+function paint(e){
+  const m=e.m,d=e.el,run=m.status==='running';
+  d.className='job '+m.status+(d.open?'':'');
+  d.querySelector('.st').textContent=LABEL[m.status]+(m.status==='failed'&&m.code!=null?' ('+m.code+')':'');
+  d.querySelector('.cmd').textContent=m.cmd; d.querySelector('.cmd').title=m.cmd;
+  let t=(m.auto?'автозапуск · ':'')+fmt(m.finished||m.started||m.created);
+  if(m.finished&&m.started)t+=' · '+Math.max(1,Math.round((m.finished-m.started)/1000))+' с';
+  d.querySelector('.tm').textContent=t;
+  d.querySelector('.x').hidden=run;
+  d.querySelector('.send').hidden=!run;
+  const pr=d.querySelector('.prompt'); pr.hidden=!m.prompt;
+  pr.querySelector('.pt').textContent=m.promptText||'';
+  pr.querySelector('.pb').hidden=m.prompt!=='yesno';
+  d.querySelector('.send input').type=m.prompt==='secret'?'password':'text';
+  d.querySelector('.send input').placeholder=m.prompt==='secret'?'Введите пароль':'Отправить ввод в команду';
+}
+function place(box,list){
+  list.forEach((e,i)=>{if(box.children[i]!==e.el)box.insertBefore(e.el,box.children[i]||null)});
+  while(box.children.length>list.length)box.lastChild.remove();
+}
+function layout(){
+  const all=[...jobs.values()],act=x=>x.m.status==='queued'||x.m.status==='running';
+  place($('#queue'),all.filter(act).sort((a,b)=>a.m.id-b.m.id));
+  place($('#logs'),all.filter(x=>!act(x)).sort((a,b)=>b.m.id-a.m.id));
+}
+function upsert(m){
+  let e=jobs.get(m.id);
+  if(!e){e=make(m);jobs.set(m.id,e)}
+  const prev=e.m.status; e.m=m; paint(e);
+  if(m.status==='running'&&prev!=='running'&&!e.el.open)e.el.open=true;
+  if(m.status!==prev&&e.loaded&&m.status!=='running')loadOut(e);
+  return e;
+}
+function setPaused(p){paused=p;$('#pause').textContent=p?'Продолжить':'Пауза'}
+
+// ---------- связь ----------
+async function reload(first){
+  const s=await api('/api/state'); setPaused(s.paused); $('#ver').textContent='v'+s.version;
+  const ids=new Set(s.jobs.map(j=>j.id));
+  for(const [id,e] of jobs) if(!ids.has(id)){e.el.remove();jobs.delete(id)}
+  s.jobs.forEach(upsert); layout();
+  if(first)fill(s.settings);
+  auto=s.startup; renderAuto();
+}
+function connect(){
+  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onopen=()=>{$('#live').textContent='на связи';$('#live').className='on';reload()};
+  ws.onclose=()=>{$('#live').textContent='нет связи';$('#live').className='';setTimeout(connect,2000)};
+  ws.onmessage=ev=>{
+    const m=JSON.parse(ev.data);
+    if(m.type==='state')setPaused(m.paused);
+    else if(m.type==='opts')setIgnore(m.ignoreErrors);
+    else if(m.type==='startup'){auto.status=m.status;renderAutoStatus()}
+    else if(m.type==='reload')reload();
+    else if(m.type==='job'){upsert(m.job);layout()}
+    else if(m.type==='out'){
+      const e=jobs.get(m.id); if(!e||!e.loaded)return;
+      if(e.text.length+m.text.length!==m.len){loadOut(e);return}
+      const pre=e.el.querySelector('.out'),near=pre.scrollHeight-pre.scrollTop-pre.clientHeight<40;
+      e.text+=m.text; pre.textContent=e.text; if(near)pre.scrollTop=pre.scrollHeight;
+    }
+  };
+}
+
+// ---------- кнопки ----------
+function setIgnore(v){document.querySelectorAll('.ign').forEach(c=>c.checked=!!v)}
+document.querySelectorAll('.ign').forEach(c=>c.onchange=async()=>{const r=await api('/api/ignore','POST',{value:c.checked});setIgnore(r.ignoreErrors)});
+$('#add').onclick=async()=>{const v=$('#cmds').value; if(!v.trim())return; await api('/api/jobs','POST',{commands:v}); $('#cmds').value=''};
+$('#pause').onclick=()=>api(paused?'/api/resume':'/api/pause','POST');
+$('#stop').onclick=()=>api('/api/stop','POST');
+$('#clearq').onclick=()=>api('/api/queue/clear','POST');
+$('#clearl').onclick=()=>confirm('Удалить все завершённые логи?')&&api('/api/logs/clear','POST');
+
+// ---------- настройки ----------
+function say(t,ok){const m=$('#msg');m.textContent=t;m.className=ok?'ok':'err'}
+function authView(){const k=$('#auth').value==='key';$('#a-key').hidden=!k;$('#a-pass').hidden=k}
+function fill(s){
+  $('#host').value=s.host;$('#port').value=s.port;$('#user').value=s.username;$('#auth').value=s.authType;
+  $('#asudo').checked=s.autoSudo;$('#ayes').checked=s.autoYes;
+  $('#sudo').value='';$('#sudo').placeholder=s.hasSudo?'Пароль сохранён. Введите новый, чтобы заменить':'';
+  setIgnore(s.ignoreErrors);$('#tmo').value=s.timeout;
+  $('#pass').value='';$('#pass').placeholder=s.hasPassword?'Пароль сохранён. Введите новый, чтобы заменить':'';
+  $('#pkey').value='';$('#pkey').placeholder=s.hasKey?'Ключ сохранён. Вставьте другой, чтобы заменить':'-----BEGIN OPENSSH PRIVATE KEY-----';
+  $('#pub').textContent=s.publicKey||'';$('#pubwrap').hidden=!s.publicKey;authView();
+}
+const form=()=>({host:$('#host').value,port:$('#port').value,username:$('#user').value,authType:$('#auth').value,
+  password:$('#pass').value,privateKey:$('#pkey').value,sudoPassword:$('#sudo').value,autoSudo:$('#asudo').checked,autoYes:$('#ayes').checked,timeout:$('#tmo').value});
+$('#auth').onchange=authView;
+$('#sudoclear').onclick=async()=>{fill(await api('/api/settings','POST',{...form(),clearSudo:true}));say('Пароль sudo удалён.',true)};
+$('#save').onclick=async()=>{fill(await api('/api/settings','POST',form()));say('Настройки сохранены.',true)};
+$('#test').onclick=async()=>{
+  fill(await api('/api/settings','POST',form())); say('Подключаюсь…',true);
+  const r=await api('/api/test','POST'); say(r.out||'Нет ответа',r.ok);
+};
+$('#keygen').onclick=async()=>{
+  if(!confirm('Новый ключ заменит текущий. Продолжить?'))return;
+  fill(await api('/api/keygen','POST')); say('Ключ создан. Установите его на хост кнопкой ниже, затем сохраните настройки.',true);
+};
+$('#install').onclick=async()=>{
+  say('Устанавливаю ключ…',true);
+  const r=await api('/api/install-key','POST',{password:$('#ipass').value});
+  if(r.ok)$('#ipass').value=''; say(r.out,r.ok);
+};
+
+// ---------- автозапуск ----------
+let auto={list:[],enabled:true,delay:15,onlyBoot:true,status:{}},pend=0;
+function renderAutoStatus(){$('#a-status').textContent=(auto.status&&auto.status.text)||''}
+function renderAuto(){
+  $('#a-en').checked=auto.enabled;$('#a-boot').checked=auto.onlyBoot;
+  if(document.activeElement!==$('#a-delay'))$('#a-delay').value=auto.delay;
+  renderAutoStatus();
+  const box=$('#a-list');box.textContent='';
+  auto.list.forEach((s,i)=>{
+    const d=document.createElement('div');d.className='ai'+(s.enabled?'':' off');
+    d.innerHTML='<input type="checkbox" title="Включить"><span class="cmd"></span><button class="small up" title="Выше">▲</button><button class="small dn" title="Ниже">▼</button><button class="small del" title="Удалить">✕</button>';
+    const c=d.querySelector('input');c.checked=s.enabled;c.onchange=()=>{s.enabled=c.checked;renderAuto();saveAuto()};
+    d.querySelector('.cmd').textContent=s.cmd;d.querySelector('.cmd').title=s.cmd;
+    d.querySelector('.up').onclick=()=>{if(i>0){[auto.list[i-1],auto.list[i]]=[auto.list[i],auto.list[i-1]];renderAuto();saveAuto()}};
+    d.querySelector('.dn').onclick=()=>{if(i<auto.list.length-1){[auto.list[i+1],auto.list[i]]=[auto.list[i],auto.list[i+1]];renderAuto();saveAuto()}};
+    d.querySelector('.del').onclick=()=>{auto.list=auto.list.filter(x=>x.id!==s.id);renderAuto();sync('/api/startup/delete',{id:s.id})};
+    box.appendChild(d);
+  });
+}
+// отправка на сервер: список сразу обновляется на экране, ошибки показываются
+async function sync(path,body){
+  pend++;let r=null;
+  try{r=await api(path,'POST',body)}catch(e){}
+  pend--;
+  if(!r||!Array.isArray(r.list)){
+    await reload();
+    auto.status={state:'fail',text:'Не удалось сохранить изменения. Проверьте связь с сервером и обновите страницу.'};
+    return renderAutoStatus();
+  }
+  if(!pend){auto=r;renderAuto()}
+}
+const saveAuto=()=>sync('/api/startup',{list:auto.list,enabled:$('#a-en').checked,onlyBoot:$('#a-boot').checked,delay:$('#a-delay').value});
+$('#a-en').onchange=$('#a-boot').onchange=$('#a-delay').onchange=saveAuto;
+$('#a-add').onclick=()=>{const v=$('#a-new').value;if(!v.trim())return;$('#a-new').value='';sync('/api/startup/add',{cmd:v})};
+$('#a-clear').onclick=()=>{if(auto.list.length&&confirm('Удалить все команды автозапуска?')){auto.list=[];renderAuto();sync('/api/startup/delete',{all:true})}};
+$('#a-run').onclick=async()=>{const r=await api('/api/startup/run','POST');$('#t-run').click();if(!r.added)alert('Нет включённых команд автозапуска.')};
+
+reload(true); connect();
+</script>
+</body>
+</html>

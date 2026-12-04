@@ -1,0 +1,22 @@
+manifestVersion: 1
+id: homelabaratory-sshr-ssh-runner
+category: developer
+name: SSH Runner
+version: "1.3.1"
+tagline: Очередь команд, которые выполняются на хосте по SSH
+description: >-
+  Веб-интерфейс для выполнения команд на самой системе Umbrel (а не внутри Docker) по SSH.
+  Команды идут строго по очереди, на вопросы да/нет и запросы пароля можно ответить кнопками,
+  результат каждой команды сохраняется в логах. Все настройки задаются в самом приложении.
+developer: you
+website: "https://github.com"
+dependencies: []
+repo: "https://github.com"
+support: "https://github.com"
+port: 38417
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: you
+submission: "https://github.com"
