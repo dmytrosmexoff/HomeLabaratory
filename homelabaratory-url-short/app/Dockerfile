@@ -4,7 +4,8 @@ WORKDIR /app
 
 RUN pip install flask --no-cache-dir
 
-COPY app.py .
+COPY app.py icon_route.py ./
+COPY static ./static
 
 RUN mkdir -p /data
 

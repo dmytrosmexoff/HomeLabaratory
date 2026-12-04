@@ -1,0 +1,32 @@
+/* Блок «Иконка приложения». Наследует цвета страницы, поэтому подходит к светлой и тёмной теме. */
+.icon-settings {
+  --is-accent: #2b6cb0;
+  --is-err: #c0392b;
+  font: inherit;
+  color: inherit;
+  margin: 12px 0;
+}
+.is-card {
+  background: rgba(127, 127, 127, 0.08);
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-radius: 12px;
+  padding: 16px;
+}
+.is-title { margin: 0 0 6px; font-size: 16px; color: inherit; }
+.is-hint { margin: 0 0 12px; opacity: 0.7; font-size: 13.5px; }
+.is-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.is-preview {
+  width: 96px; height: 96px; border-radius: 22%; object-fit: cover;
+  border: 1px solid rgba(127, 127, 127, 0.3); background: rgba(127, 127, 127, 0.15);
+}
+.is-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.is-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(127, 127, 127, 0.4);
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.is-btn:hover { border-color: currentColor; }
+.is-btn:focus-visible { outline: 2px solid var(--is-accent); outline-offset: 2px; }
+.is-primary { background: var(--is-accent); border-color: var(--is-accent); color: #fff; }
+.is-status { margin: 10px 0 0; font-size: 13.5px; opacity: 0.75; min-height: 1.2em; }
+.is-status.is-err { color: var(--is-err); opacity: 1; }

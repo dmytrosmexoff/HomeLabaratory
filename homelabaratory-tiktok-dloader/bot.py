@@ -5,6 +5,10 @@ from aiogram.filters import Command
 from aiogram.utils.media_group import MediaGroupBuilder
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from aiohttp import web
+from icon_route import IconStore, register_aiohttp
+ICON_STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
+ICON_STORE = IconStore(data_dir='/data/config', static_dir=ICON_STATIC_DIR, app_name='TikTok DLoader', short_name='TikTok',
+                       theme_color='#1f2937', background_color='#12161c')
 
 logging.basicConfig(level=logging.INFO)
 
@@ -722,7 +726,7 @@ textarea { min-height:120px; resize:vertical; }
 </style>"""
 
 def layout(content, active_tab):
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dashboard</title>{STYLE}<script src="https://cdn.jsdelivr.net/npm/chart.js"></script></head><body><div class="wrap"><div class="nav"><div class="logo" style="margin-bottom:24px; padding-left:16px;">📥 TT Dloader</div><a href="/" class="{"active" if active_tab=="index" else ""}">📊 Stats</a><a href="/media" class="{"active" if active_tab=="media" else ""}">🎬 Media</a><a href="/broadcast" class="{"active" if active_tab=="broadcast" else ""}">📢 Broadcast</a><a href="/users" class="{"active" if active_tab=="users" else ""}">👥 Users</a><a href="/settings" class="{"active" if active_tab=="settings" else ""}">⚙️ Settings</a></div><div class="main">{content}</div></div></body></html>"""
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dashboard</title>{STYLE}<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/api/app-icon"><link rel="stylesheet" href="/static/icon-settings.css"></head><body><div class="wrap"><div class="nav"><div class="logo" style="margin-bottom:24px; padding-left:16px;">📥 TT Dloader</div><a href="/" class="{"active" if active_tab=="index" else ""}">📊 Stats</a><a href="/media" class="{"active" if active_tab=="media" else ""}">🎬 Media</a><a href="/broadcast" class="{"active" if active_tab=="broadcast" else ""}">📢 Broadcast</a><a href="/users" class="{"active" if active_tab=="users" else ""}">👥 Users</a><a href="/settings" class="{"active" if active_tab=="settings" else ""}">⚙️ Settings</a></div><div class="main">{content}</div></div><script src="/static/icon-settings.js" defer></script></body></html>"""
 
 async def index(request):
     stats = load_stats()
@@ -1192,7 +1196,7 @@ async def settings_get(request):
         <div class="form-group"><label>Admin ID</label><input type="text" name="admin_id" value="{s.get('admin_id', '')}" required></div>
         <button type="submit" class="btn btn-primary">Сохранить</button>
     </form></div>"""
-    return web.Response(text=layout(c, "settings"), content_type='text/html')
+    return web.Response(text=layout(c + '<div id="icon-settings"></div>', "settings"), content_type='text/html')
 
 async def api_settings(request):
     data = await request.post()
@@ -1203,7 +1207,7 @@ async def api_settings(request):
     return web.HTTPFound('/settings')
 
 async def start_web():
-    app = web.Application()
+    app = web.Application(client_max_size=4 * 1024 * 1024)
     app.router.add_get('/', index)
     app.router.add_get('/media', media_page)
     app.router.add_get('/media/file', media_file)
@@ -1216,6 +1220,7 @@ async def start_web():
     app.router.add_get('/users', users_page)
     app.router.add_get('/settings', settings_get)
     app.router.add_post('/api/settings', api_settings)
+    register_aiohttp(app, ICON_STORE, ICON_STATIC_DIR)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, '0.0.0.0', 8090)

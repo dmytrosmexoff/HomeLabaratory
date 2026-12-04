@@ -48,6 +48,20 @@ const saveJobs = () => {
 
 // ---------- http + websocket ----------
 const app = express();
+
+// Иконка приложения (загрузка в настройках, PWA-манифест). Подключено до express.json, чтобы не читать тело дважды.
+const { createIconRoute } = require('./icon-route');
+const iconRoute = createIconRoute({
+  dataDir: DATA,
+  defaultIcon: path.join(__dirname, 'public', 'default-icon.png'),
+  appName: 'SSH Runner',
+  shortName: 'SSH Runner',
+  themeColor: '#6aa6ff',
+  backgroundColor: '#12161c',
+});
+app.use(async (req, res, next) => {
+  try { if (await iconRoute(req, res)) return; next(); } catch (e) { next(e); }
+});
 app.use(express.json({ limit: '1mb' }));
 const VERSION = readJson(path.join(__dirname, 'package.json'), {}).version || '?';
 app.use(express.static(path.join(__dirname, 'public'), { etag: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-store') }));

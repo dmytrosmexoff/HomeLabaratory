@@ -59,6 +59,9 @@ legend{padding:0 6px;color:var(--dim);font-size:13px}
 @media (max-width:560px){.tm{display:none}.grid{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/api/app-icon">
+<link rel="stylesheet" href="/icon-settings.css">
 </head>
 <body>
 <div class="wrap">
@@ -132,6 +135,7 @@ legend{padding:0 6px;color:var(--dim);font-size:13px}
     <label for="tmo">Таймаут одной команды, секунд (0 — без ограничения)</label>
     <input id="tmo" type="number" min="0">
   </fieldset>
+  <div id="icon-settings"></div>
   <div class="row"><button class="primary" id="save">Сохранить настройки</button><button id="test">Проверить подключение</button></div>
   <div id="msg"></div>
 </section>
@@ -312,5 +316,6 @@ $('#a-run').onclick=async()=>{const r=await api('/api/startup/run','POST');$('#t
 
 reload(true); connect();
 </script>
+<script src="/icon-settings.js" defer></script>
 </body>
 </html>

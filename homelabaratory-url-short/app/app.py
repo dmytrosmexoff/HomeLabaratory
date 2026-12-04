@@ -1,4 +1,4 @@
-from flask import Flask, request, redirect, jsonify, render_template_string
+from flask import Flask, request, redirect, jsonify, render_template_string, send_from_directory
 import json
 import os
 import random
@@ -6,6 +6,18 @@ import string
 from datetime import datetime
 
 app = Flask(__name__)
+
+# Иконка приложения (загрузка в настройках, PWA-манифест)
+from icon_route import IconStore, register_flask
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+ICON_STORE = IconStore(data_dir="/data", static_dir=STATIC_DIR, app_name="URL Short", short_name="URL Short",
+                       theme_color="#1f2937", background_color="#12161c")
+register_flask(app, ICON_STORE)
+
+
+@app.route("/settings")
+def settings_page():
+    return send_from_directory(STATIC_DIR, "settings.html")
 
 DATA_FILE = "/data/links.json"
 
@@ -126,10 +138,13 @@ HTML = """<!DOCTYPE html>
   .del-btn:hover { background: rgba(255,61,119,0.2); opacity: 1; }
   .empty { color: #6c727f; text-align: center; padding: 32px; }
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/api/app-icon">
 </head>
 <body>
 <h1>🔗 URL Short</h1>
 <p class="subtitle">Вставьте длинную ссылку — получите короткую</p>
+<p class="subtitle"><a href="/settings">⚙️ Настройки</a></p>
 
 <div class="card">
   <div class="input-row">

@@ -147,6 +147,9 @@
   ::-webkit-scrollbar{width:6px;}
   ::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px;}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/api/app-icon">
+<link rel="stylesheet" href="/icon-settings.css">
 </head>
 <body>
 
@@ -242,6 +245,11 @@
     </div>
   </div>
 
+<section class="icon-section">
+<h2>Настройки</h2>
+<div id="icon-settings"></div>
+</section>
+<script src="/icon-settings.js" defer></script>
 <script>
 let history = [];
 for (let i = 0; i < 48; i++) history.push(0);

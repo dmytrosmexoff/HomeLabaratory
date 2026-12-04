@@ -6,6 +6,10 @@ from aiogram.utils.media_group import MediaGroupBuilder
 from aiogram.utils.token import validate_token, TokenValidationError
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from aiohttp import web
+from icon_route import IconStore, register_aiohttp
+ICON_STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
+ICON_STORE = IconStore(data_dir='/data/config', static_dir=ICON_STATIC_DIR, app_name='TT DLoader', short_name='TT',
+                       theme_color='#1f2937', background_color='#12161c')
 
 logging.basicConfig(level=logging.INFO)
 
@@ -690,7 +694,7 @@ textarea { min-height:120px; resize:vertical; }
 """
 
 def layout(content, active_tab):
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dashboard</title>{STYLE}<script src="https://cdn.jsdelivr.net/npm/chart.js"></script></head><body><div class="wrap"><div class="nav"><div class="logo" style="margin-bottom:24px; padding-left:16px;">📥 Media Downloader</div><a href="/" class="{"active" if active_tab=="index" else ""}">📈 Статистика</a><a href="/broadcast" class="{"active" if active_tab=="broadcast" else ""}">📢 Рассылка</a><a href="/users" class="{"active" if active_tab=="users" else ""}">👥 Пользователи</a><a href="/media" class="{"active" if active_tab=="media" else ""}">🎬 Медиатека</a><a href="/settings" class="{"active" if active_tab=="settings" else ""}">⚙️ Настройки</a></div><div class="main">{content}</div></div></body></html>"""
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dashboard</title>{STYLE}<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/api/app-icon"><link rel="stylesheet" href="/static/icon-settings.css"></head><body><div class="wrap"><div class="nav"><div class="logo" style="margin-bottom:24px; padding-left:16px;">📥 Media Downloader</div><a href="/" class="{"active" if active_tab=="index" else ""}">📈 Статистика</a><a href="/broadcast" class="{"active" if active_tab=="broadcast" else ""}">📢 Рассылка</a><a href="/users" class="{"active" if active_tab=="users" else ""}">👥 Пользователи</a><a href="/media" class="{"active" if active_tab=="media" else ""}">🎬 Медиатека</a><a href="/settings" class="{"active" if active_tab=="settings" else ""}">⚙️ Настройки</a></div><div class="main">{content}</div></div><script src="/static/icon-settings.js" defer></script></body></html>"""
 
 async def index(request):
     data = get_chart_data(14)
@@ -763,7 +767,7 @@ async def export_users(request):
 async def settings_get(request):
     s = load_settings()
     c = f"""<div class="header"><div class="logo">⚙️ Настройки системы</div></div><div class="panel"><h2>Конфигурация API и Администратора</h2><form method="post"><div class="form-group"><label>Telegram Bot Token</label><input type="text" name="token" value="{s.get('token','')}" placeholder="123456789:ABC..."></div><div class="form-group"><label>Admin Telegram ID</label><input type="text" name="admin_id" value="{s.get('admin_id','')}" placeholder="987654321"></div><div class="form-group"><label>API Ключ переводчика</label><input type="text" name="translator_api_key" value="{s.get('translator_api_key','')}" placeholder="Ключ для автоперевода"></div><button type="submit" class="btn btn-primary">💾 Сохранить</button></form></div>"""
-    return web.Response(text=layout(c, "settings"), content_type='text/html')
+    return web.Response(text=layout(c + '<div id="icon-settings"></div>', "settings"), content_type='text/html')
 
 async def settings_post(request):
     data = await request.post()
@@ -970,7 +974,7 @@ async def media_favorite(request):
     return web.Response(text=json.dumps({"active": active}), content_type="application/json")
 
 async def start_web_server():
-    app = web.Application()
+    app = web.Application(client_max_size=4 * 1024 * 1024)
     app.router.add_get('/', index)
     app.router.add_get('/broadcast', broadcast_page)
     app.router.add_post('/broadcast/send', send_broadcast)
@@ -981,6 +985,7 @@ async def start_web_server():
     app.router.add_post('/media/favorite', media_favorite)
     app.router.add_get('/settings', settings_get)
     app.router.add_post('/settings', settings_post)
+    register_aiohttp(app, ICON_STORE, ICON_STATIC_DIR)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, '0.0.0.0', 8090)

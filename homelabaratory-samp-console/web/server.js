@@ -5,6 +5,20 @@ const path = require('path');
 const { sendRcon } = require('./rcon');
 
 const app = express();
+
+// Иконка приложения. Своя иконка лежит в отдельной папке /icon (volume), так как /serverdata только для чтения.
+const { createIconRoute } = require('./icon-route');
+const iconRoute = createIconRoute({
+  dataDir: process.env.ICON_DIR || '/icon',
+  defaultIcon: path.join(__dirname, 'public', 'default-icon.png'),
+  appName: 'SA-MP Console',
+  shortName: 'SA-MP',
+  themeColor: '#1f2937',
+  backgroundColor: '#12161c',
+});
+app.use(async (req, res, next) => {
+  try { if (await iconRoute(req, res)) return; next(); } catch (e) { next(e); }
+});
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 

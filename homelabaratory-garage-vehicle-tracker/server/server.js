@@ -3,6 +3,17 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 
 const PORT = +process.env.PORT || 3000;
 const CONFIG_PATH = process.env.CONFIG_PATH || '/config/db.json';
+
+// Иконка приложения: загрузка в профиле, PWA-манифест. Хранится рядом с конфигом (/config).
+const { createIconRoute } = require('./icon-route');
+const iconRoute = createIconRoute({
+  dataDir: path.dirname(CONFIG_PATH),
+  defaultIcon: path.join(__dirname, 'public', 'default-icon.png'),
+  appName: 'Garage Journal',
+  shortName: 'Garage',
+  themeColor: '#1f5f7a',
+  backgroundColor: '#e8ecef',
+});
 // Параметры встроенной MySQL из docker-compose (используются как значения по умолчанию)
 const ENV = { host: process.env.DB_HOST || 'db', port: +process.env.DB_PORT || 3306, user: process.env.DB_USER || 'garage',
               password: process.env.DB_PASSWORD || '', database: process.env.DB_NAME || 'garage' };
@@ -1119,7 +1130,9 @@ const STATIC = {
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/sw.js': ['sw.js', 'application/javascript; charset=utf-8'],
   '/icon-192.png': ['icon-192.png', 'image/png'], '/icon-512.png': ['icon-512.png', 'image/png'],
-  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'], '/icon.svg': ['icon.svg', 'image/svg+xml']
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png'], '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/icon-settings.js': ['icon-settings.js', 'application/javascript; charset=utf-8'],
+  '/icon-settings.css': ['icon-settings.css', 'text/css; charset=utf-8']
 };
 const INDEX = path.join(__dirname, 'public', 'index.html');
 
@@ -1146,6 +1159,7 @@ function sendFile(req, res, file, type, cache, extra) {
 
 async function route(req, res) {
   const u = req.url.split('?')[0], m = req.method;
+  if (await iconRoute(req, res)) return;
   if (u === '/api/health') return json(res, 200, { ok: true, ready });
   if (u === '/api/status') {
     const user = await userOf(req);

@@ -9,7 +9,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY bot.py languages.json ./
+COPY bot.py icon_route.py languages.json ./
+COPY static ./static
 
 RUN mkdir -p /data/downloads /data/config /data/media_temp
 

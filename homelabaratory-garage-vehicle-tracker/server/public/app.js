@@ -823,7 +823,9 @@ async function renderProfile(){
   <h2>Мои оценки</h2>${p.ratings.length?p.ratings.map(r=>`<div class="pr"><span>${MOOD_EMO[r.mood-1]} <span class="u">${esc(r.vehicle)}</span></span><small class="u">${esc(r.shop_link)}</small>${r.comment?`<div class="meta">${esc(r.comment)}</div>`:''}</div>`).join(''):'<div class="meta">Оценок пока нет.</div>'}
   ${p.shops.length?`<h2>Средняя оценка по адресам</h2>${p.shops.map(x=>`<div class="pr"><span class="u">${esc(x.link||'—')}</span><b>${MOOD_EMO[Math.round(x.avg)-1]} ${x.avg}</b><small>оценок: ${x.n}</small></div>`).join('')}`:''}
   <h2>Поддержка</h2>${chatHtml(THREAD,'supBody','supSend')}
+  <h2>Иконка приложения</h2><div id="iconSettings"></div>
   <h2>Настройки аккаунта</h2>${accPanel()}`;
+  if(window.IconSettings)IconSettings.mount(document.getElementById('iconSettings'));
 }
 function convertUnit(v,to){
   const f=to==='mi'?0.621371:1.609344,c=n=>n==null?n:Math.round(n*f),r100=n=>n?Math.max(100,Math.round(n*f/100)*100):0;

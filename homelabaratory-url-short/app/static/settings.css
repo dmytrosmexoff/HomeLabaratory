@@ -1,0 +1,5 @@
+/* Страница настроек URL Short. */
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color-scheme: light dark; }
+.settings-page { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+.settings-page h1 { font-size: 22px; margin: 12px 0 16px; }
+.settings-page a { color: inherit; }
