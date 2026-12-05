@@ -1,0 +1,53 @@
+.auth-page {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-side);
+  border-radius: 16px;
+  padding: 28px 24px;
+}
+
+.auth-card h1 { font-size: 22px; text-align: center; margin: 0 0 18px; }
+.auth-card h2 { font-size: 18px; margin: 0 0 8px; }
+.auth-card p { margin: 0 0 14px; }
+
+.auth-card form { margin-top: 14px; }
+.auth-card form > * + * { margin-top: 12px; }
+
+.auth-card .toggle {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.auth-card .toggle:hover { background: none; color: var(--text-2); text-decoration: underline; }
+
+.code-input {
+  font-size: 24px;
+  letter-spacing: 8px;
+  text-align: center;
+}
+
+.secret {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--bg-input);
+  padding: 12px;
+  border-radius: var(--radius);
+  word-break: break-all;
+  user-select: all;
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.auth-card .file-btn { text-align: center; }
+.auth-card .btn-row { display: flex; gap: 8px; }
+.auth-card .btn-row > * { flex: 1; }

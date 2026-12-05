@@ -1,0 +1,33 @@
+manifestVersion: 1
+id: homelabaratory-diary
+icon: icon.png
+category: productivity
+name: "Diary"
+version: "1.0.0"
+tagline: Личный дневник с шифрованием и двухфакторной защитой
+description: >-
+  Diary — личный дневник, который работает полностью на вашем Umbrel.
+
+  📝 Возможности
+  — Записи по датам: настроение, темы и текст
+  — Календарь и статистика по дням
+  — Фото и медиафайлы к записям
+  — Двухфакторная защита (TOTP) и резервные коды
+  — Внешняя база MySQL, подключается при первом запуске
+  — Иконка приложения настраивается в разделе «Настройки»
+  — Установка на экран телефона как PWA
+
+  🔐 Конфигурация базы шифруется ключом, который выводится из секрета приложения Umbrel.
+releaseNotes: "Первый релиз"
+developer: "hlab"
+website: ""
+dependencies: []
+repo: ""
+support: ""
+port: 3743
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: ""
+submission: ""

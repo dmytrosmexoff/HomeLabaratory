@@ -1,0 +1,17 @@
+{
+  "name": "homelabaratory-diary",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Личный дневник: сервер и API",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "node --check src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "mysql2": "^3.11.0"
+  }
+}

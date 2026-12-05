@@ -1,0 +1,22 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    image: getumbrel/app-proxy:1.7.0
+    environment:
+      APP_HOST: homelabaratory-diary_app_1
+      APP_PORT: 3743
+    ports:
+      - "3743:8080"
+    restart: on-failure
+
+  app:
+    image: dmytrosmexoff/homelabaratory-diary:latest
+    restart: on-failure
+    stop_grace_period: 1m
+    environment:
+      APP_SECRET: ${APP_SEED}
+      PORT: 3743
+      DATA_DIR: /data
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
