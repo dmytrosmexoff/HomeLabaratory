@@ -3,7 +3,7 @@ id: homelabaratory-tt-dloader
 icon: icon.png
 category: media
 name: "TT DLoader"
-version: "0.0.1"
+version: "0.0.2"
 tagline: Telegram-бот для скачивания видео по ссылке (TikTok и др.)
 description: >-
   TT DLoader — многофункциональный Telegram-бот для скачивания видео/аудио с 12+ популярных платформ, а также полноценная веб-панель для управления статистикой, рассылками, пользователями и медиатекой.
@@ -17,7 +17,7 @@ description: >-
 
   ⚙️ Все настройки (Telegram Bot Token, Admin ID и др.) выполняются через веб-интерфейс после установки.
 
-releaseNotes: "Первый релиз"
+releaseNotes: "Папка Video по умолчанию с выбором в настройках, авто-выбор качества через 10 секунд, отключение уведомлений админа для отдельных пользователей"
 developer: "dmytrosmexoff"
 website: "https://github.com/dmytrosmexoff/TTDownloader"
 dependencies: []

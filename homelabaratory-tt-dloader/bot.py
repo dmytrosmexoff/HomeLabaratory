@@ -14,23 +14,25 @@ ICON_STORE = IconStore(data_dir='/data/config', static_dir=ICON_STATIC_DIR, app_
 logging.basicConfig(level=logging.INFO)
 
 # --- ПУТИ ---
-SAVE_PATH    = '/data/downloads/'
+DOWNLOADS_ROOT = '/data/downloads'
+DEFAULT_SAVE_DIR = 'Video'
 LANG_FILE    = '/app/languages.json'
 SETTINGS_FILE = '/data/config/settings.json'
 STATS_FILE   = '/data/config/stats.json'
 PENDING_FILE = '/data/config/pending_messages.json'
 FAVORITES_FILE = '/data/config/favorites.json'
-MEDIA_BASE = '/data/downloads/TikTok'
 MEDIA_TEMP   = '/data/media_temp/'
 URL_REGEX    = r'https?://[^\s]+'
 START_TIME   = time.time()
 
-for p in [SAVE_PATH, MEDIA_TEMP, '/data/config/']:
+for p in [DOWNLOADS_ROOT, MEDIA_TEMP, '/data/config/']:
     os.makedirs(p, exist_ok=True)
 
 DOWNLOAD_SEMAPHORE = asyncio.Semaphore(2)
 pending: dict = {}
 progress_data: dict = {}
+QUALITY_TIMEOUT = 10   # секунд на выбор качества
+AUTO_QUALITY = "best" # качество, если пользователь ничего не выбрал
 
 # ============================== ПЛАТФОРМЫ ==============================
 PLATFORM_EXTRACTORS = {
@@ -87,6 +89,43 @@ def save_settings(settings):
     os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
     with open(SETTINGS_FILE, 'w', encoding='utf-8') as f:
         json.dump(settings, f, indent=2)
+
+def safe_folder_name(name: str) -> str:
+    name = os.path.basename(str(name).replace("\\", "/")).strip()
+    if not name or name in (".", ".."):
+        return DEFAULT_SAVE_DIR
+    return name
+
+def get_save_root() -> str:
+    """Папка, куда сохраняются новые видео (выбирается в настройках)."""
+    name = safe_folder_name(load_settings().get("save_dir") or DEFAULT_SAVE_DIR)
+    root = os.path.join(DOWNLOADS_ROOT, name)
+    os.makedirs(root, exist_ok=True)
+    return root
+
+def list_download_folders() -> list:
+    os.makedirs(DOWNLOADS_ROOT, exist_ok=True)
+    names = {DEFAULT_SAVE_DIR}
+    for d in os.listdir(DOWNLOADS_ROOT):
+        if os.path.isdir(os.path.join(DOWNLOADS_ROOT, d)) and not d.startswith('.'):
+            names.add(d)
+    return sorted(names)
+
+def admin_notify_enabled(user_id) -> bool:
+    stats = load_stats()
+    return stats.get("users", {}).get(str(user_id), {}).get("admin_notify", True)
+
+def set_admin_notify(user_id, enabled: bool):
+    stats = load_stats()
+    users = stats.setdefault("users", {})
+    uid = str(user_id)
+    users.setdefault(uid, {
+        "name": "Unknown",
+        "first_seen": date.today().isoformat(),
+        "last_active": date.today().isoformat(),
+        "lang": "unknown"
+    })["admin_notify"] = enabled
+    save_stats(stats)
 
 def current_config():
     s = load_settings()
@@ -357,7 +396,7 @@ async def update_progress_deluxe(status_msg, user_id, lang_code, queue_msg=None)
             await asyncio.sleep(0.4)
 
 async def do_download(status_msg, url, user_name, user_id, lang_code, requested_quality, platform="unknown"):
-    user_folder = os.path.join(SAVE_PATH, f"{user_name}_{user_id}")
+    user_folder = os.path.join(get_save_root(), f"{user_name}_{user_id}")
     os.makedirs(user_folder, exist_ok=True)
     log_file = os.path.join(user_folder, "history.txt")
     now_str = datetime.now().strftime("%d.%m.%Y %H:%M")
@@ -462,7 +501,7 @@ async def do_download(status_msg, url, user_name, user_id, lang_code, requested_
             except:
                 pass
         
-        if bot and ADMIN_ID:
+        if bot and ADMIN_ID and admin_notify_enabled(user_id):
             platform_label = get_text(lang_code, f"platform_{platform}") or platform
             admin_msg = (
                 f"📥 **Скачано медиа:**\n"
@@ -497,7 +536,7 @@ async def get_stats(message: types.Message):
             f"👥 **Всего пользователей:** {data['total_users']}\n"
             f"📥 **Всего скачиваний:** {data['total_downloads']}\n"
             f"🟢 **Активны сегодня:** {data['active_today']}\n"
-            f"📁 **Путь хранения:** `{SAVE_PATH}`\n\n"
+            f"📁 **Путь хранения:** `{get_save_root()}`\n\n"
             f"🌐 **Популярные платформы:**\n{platform_text}\n\n"
             f"🗣️ **Топ языков:**\n{lang_text}"
         )
@@ -505,43 +544,8 @@ async def get_stats(message: types.Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка: {e}")
 
-@dp.message(lambda msg: (msg.text and "http" in msg.text) or (msg.caption and "http" in msg.caption))
-async def ask_quality(message: types.Message):
-    lang_code = message.from_user.language_code or "en"
-    full_text = message.text or message.caption or ""
-    match = re.search(URL_REGEX, full_text)
-    if not match:
-        return
-    
-    url = match.group(0).strip()
-    key = uuid.uuid4().hex[:12]
-    platform = detect_platform(url)
-    platform_label = get_text(lang_code, f"platform_{platform}") or platform
-    
-    # Чистим старые записи
-    now = time.time()
-    for k in list(pending.keys()):
-        if now - pending[k]["ts"] > 600:
-            del pending[k]
-    
-    # Сохраняем в pending с ID сообщений
-    pending[key] = {
-        "url": url,
-        "user_id": message.from_user.id,
-        "user_name": message.from_user.first_name or "User",
-        "lang_code": lang_code,
-        "ts": now,
-        "platform": platform
-    }
-    
-    # Отправляем сообщение о платформе
-    platform_msg = await message.answer(
-        get_text(lang_code, 'detected_platform', platform=platform_label)
-    )
-    pending[key]["platform_msg_id"] = platform_msg.message_id
-    
-    # Отправляем сообщение с выбором качества
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+def quality_keyboard(lang_code, key):
+    return InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text=get_text(lang_code, 'btn_best'), callback_data=f"q:best:{key}"),
             InlineKeyboardButton(text=get_text(lang_code, 'btn_medium'), callback_data=f"q:medium:{key}")
@@ -550,11 +554,73 @@ async def ask_quality(message: types.Message):
             InlineKeyboardButton(text=get_text(lang_code, 'btn_audio'), callback_data=f"q:audio:{key}")
         ]
     ])
+
+def quality_text(lang_code, seconds_left):
+    return f"{get_text(lang_code, 'choose_quality')}\n⏱ {seconds_left}s"
+
+@dp.message(lambda msg: (msg.text and "http" in msg.text) or (msg.caption and "http" in msg.caption))
+async def ask_quality(message: types.Message):
+    lang_code = message.from_user.language_code or "en"
+    full_text = message.text or message.caption or ""
+    match = re.search(URL_REGEX, full_text)
+    if not match:
+        return
+
+    url = match.group(0).strip()
+    key = uuid.uuid4().hex[:12]
+    platform = detect_platform(url)
+    platform_label = get_text(lang_code, f"platform_{platform}") or platform
+
+    # Чистим старые записи
+    now = time.time()
+    for k in list(pending.keys()):
+        if now - pending[k]["ts"] > 600:
+            del pending[k]
+
+    pending[key] = {
+        "url": url,
+        "user_id": message.from_user.id,
+        "user_name": message.from_user.first_name or "User",
+        "lang_code": lang_code,
+        "ts": now,
+        "platform": platform
+    }
+
+    platform_msg = await message.answer(
+        get_text(lang_code, 'detected_platform', platform=platform_label)
+    )
+    pending[key]["platform_msg_id"] = platform_msg.message_id
+
     quality_msg = await message.answer(
-        get_text(lang_code, 'choose_quality'),
-        reply_markup=keyboard
+        quality_text(lang_code, QUALITY_TIMEOUT),
+        reply_markup=quality_keyboard(lang_code, key)
     )
     pending[key]["quality_msg_id"] = quality_msg.message_id
+
+    asyncio.create_task(quality_countdown(key, quality_msg))
+
+async def quality_countdown(key, quality_msg):
+    """Показывает обратный отсчёт; если выбора не было — качает AUTO_QUALITY."""
+    info = pending.get(key)
+    if not info:
+        return
+    lang_code = info["lang_code"]
+    for left in range(QUALITY_TIMEOUT, 0, -1):
+        if key not in pending:          # пользователь уже выбрал качество
+            return
+        try:
+            await quality_msg.edit_text(
+                quality_text(lang_code, left),
+                reply_markup=quality_keyboard(lang_code, key)
+            )
+        except Exception:
+            pass
+        await asyncio.sleep(1)
+
+    info = pending.pop(key, None)
+    if info is None:
+        return
+    await start_download(quality_msg, info, AUTO_QUALITY)
 
 @dp.callback_query(F.data.startswith("q:"))
 async def handle_quality_choice(callback: CallbackQuery):
@@ -562,45 +628,38 @@ async def handle_quality_choice(callback: CallbackQuery):
     if len(parts) != 3:
         await callback.answer()
         return
-    
+
     _, requested_quality, key = parts
     info = pending.pop(key, None)
     if not info:
         await callback.message.edit_text("❌ Ссылка устарела. Отправь её снова.")
         await callback.answer()
         return
-    
-    # Удаляем сообщение о платформе
-    try:
-        await callback.bot.delete_message(
-            callback.message.chat.id,
-            info["platform_msg_id"]
-        )
-    except:
-        pass
-    
-    # Удаляем сообщение с выбором качества
-    try:
-        await callback.bot.delete_message(
-            callback.message.chat.id,
-            info["quality_msg_id"]
-        )
-    except:
-        pass
-    
+
+    await callback.answer()
+    await start_download(callback.message, info, requested_quality)
+
+async def start_download(anchor_msg, info, requested_quality):
+    """Общая логика запуска скачивания (для выбора вручную и для авто-режима)."""
+    bot_obj = anchor_msg.bot
+    chat_id = anchor_msg.chat.id
+
+    # Удаляем служебные сообщения: платформу и выбор качества
+    for mid in (info.get("platform_msg_id"), info.get("quality_msg_id")):
+        if mid:
+            try:
+                await bot_obj.delete_message(chat_id, mid)
+            except Exception:
+                pass
+
     url = info["url"]
     user_name = info["user_name"]
     user_id = info["user_id"]
     lang_code = info["lang_code"]
     platform = info.get("platform", "unknown")
-    
-    # Отправляем сообщение "В очереди"
-    queue_msg = await callback.message.answer(
-        get_text(lang_code, 'queued')
-    )
-    await callback.answer()
-    
-    # Инициализируем прогресс
+
+    queue_msg = await anchor_msg.answer(get_text(lang_code, 'queued'))
+
     progress_data[user_id] = {
         "percent": 0,
         "speed": "0 B/s",
@@ -608,93 +667,26 @@ async def handle_quality_choice(callback: CallbackQuery):
         "status": "starting",
         "msg_id": queue_msg.message_id
     }
-    
-    # Запускаем задачу обновления прогресса
     progress_task = asyncio.create_task(
-        update_progress_deluxe(callback.message, user_id, lang_code, queue_msg)
+        update_progress_deluxe(anchor_msg, user_id, lang_code, queue_msg)
     )
-    
-    # Запускаем скачивание
+
     try:
-        await do_download(
-            callback.message,
-            url,
-            user_name,
-            user_id,
-            lang_code,
-            requested_quality,
-            platform
-        )
+        await do_download(anchor_msg, url, user_name, user_id, lang_code, requested_quality, platform)
     finally:
         await asyncio.sleep(0.2)
         progress_task.cancel()
-        
-        # Удаляем сообщение "В очереди" если оно ещё есть
         if user_id in progress_data:
             try:
-                await callback.bot.delete_message(
-                    callback.message.chat.id,
-                    progress_data[user_id].get("msg_id")
-                )
-            except:
+                await bot_obj.delete_message(chat_id, progress_data[user_id].get("msg_id"))
+            except Exception:
                 pass
             del progress_data[user_id]
 
 # ============================== ВЕБ-ПАНЕЛЬ ==============================
-STYLE = """
-<style>
-* { box-sizing:border-box; margin:0; padding:0; }
-body { background:#0f1115; color:#eee; font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif; padding:24px; min-height:100vh; }
-.wrap { max-width:1200px; margin:0 auto; display:flex; gap:24px; }
-.nav { width:240px; background:#1a1d24; border-radius:16px; padding:20px; height:fit-content; }
-.nav a { display:flex; align-items:center; gap:10px; color:#aaa; text-decoration:none; padding:12px 16px; border-radius:8px; margin-bottom:4px; font-size:14px; transition:all 0.2s; }
-.nav a:hover, .nav a.active { color:#fff; background:#2a2d36; }
-.nav a.active { background:linear-gradient(90deg,#3D6BFF,#B43DFF); color:#fff; }
-.main { flex:1; min-width:0; }
-.header { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #2a2d36; padding-bottom:16px; margin-bottom:24px; }
-.logo { font-size:20px; font-weight:700; background:linear-gradient(90deg,#FF3D77,#B43DFF); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
-.cards { display:flex; gap:16px; margin-bottom:24px; flex-wrap:wrap; }
-.kpi { background:#1a1d24; border-radius:12px; padding:20px; flex:1; min-width:180px; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
-.kpi .val { font-size:28px; font-weight:700; color:#fff; line-height:1.2; }
-.kpi .lbl { font-size:12px; color:#6c727f; margin-top:4px; font-weight:500; text-transform:uppercase; letter-spacing:0.5px; }
-.panel { background:#1a1d24; border-radius:16px; padding:24px; margin-bottom:24px; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
-.panel h2 { font-size:16px; color:#fff; margin-bottom:20px; font-weight:600; }
-canvas { width:100% !important; max-height:280px; }
-table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; }
-th { color:#6c727f; font-weight:600; padding:12px 16px; border-bottom:1px solid #2a2d36; text-transform:uppercase; font-size:11px; letter-spacing:0.5px; }
-td { padding:14px 16px; border-bottom:1px solid #1e2128; color:#ccc; max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-tr:last-child td { border-bottom:none; }
-.badge { display:inline-block; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:600; }
-.badge-success { background:rgba(61,220,132,0.1); color:#3ddc84; }
-.badge-downgraded { background:rgba(255,184,77,0.1); color:#ffb84d; }
-.badge-error { background:rgba(255,61,119,0.1); color:#ff3d77; }
-.form-group { margin-bottom:16px; }
-.form-group label { display:block; font-size:13px; color:#aaa; margin-bottom:6px; font-weight:500; }
-input[type="text"], textarea, select { width:100%; padding:10px 14px; border-radius:8px; border:1px solid #2a2d36; background:#0f1115; color:#fff; font-size:14px; outline:none; transition:border 0.2s; }
-input[type="text"]:focus, textarea:focus, select:focus { border-color:#3D6BFF; }
-textarea { min-height:120px; resize:vertical; }
-.btn { display:inline-flex; align-items:center; justify-content:center; padding:10px 20px; border:none; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; transition:opacity 0.2s; text-decoration:none; }
-.btn-primary { background:linear-gradient(90deg,#3D6BFF,#B43DFF); color:#fff; }
-.btn-secondary { background:#2a2d36; color:#fff; }
-.btn-primary:hover { opacity:0.8; }
-.btn-secondary:hover { background:#3a3d46; }
-.panel .checkbox { display:flex; align-items:center; gap:8px; margin:12px 0; color:#aaa; font-size:13px; }
-.modal { display:none; position:fixed; z-index:1000; left:0; top:0; width:100%; height:100%; background:rgba(0,0,0,0.7); justify-content:center; align-items:center; }
-.modal-content { background:#1a1d24; border-radius:16px; max-width:500px; width:90%; padding:24px; position:relative; }
-.modal-close { position:absolute; top:12px; right:16px; font-size:24px; cursor:pointer; color:#888; }
-.modal-close:hover { color:#fff; }
-.telegram-message { background:#0f1115; border-radius:12px; padding:16px; margin-top:12px; }
-.telegram-message .sender { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
-.telegram-message .avatar { width:36px; height:36px; border-radius:50%; background:linear-gradient(90deg,#FF3D77,#B43DFF); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:14px; }
-.telegram-message .meta { font-size:13px; }
-.telegram-message .meta .name { color:#fff; font-weight:600; }
-.telegram-message .meta .status { color:#5288c1; font-size:11px; }
-.telegram-message .msg-body { color:#f5f5f5; font-size:14px; line-height:1.4; word-break:break-word; white-space:pre-wrap; margin-top:6px; }
-</style>
-"""
 
 def layout(content, active_tab):
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dashboard</title>{STYLE}<script src="https://cdn.jsdelivr.net/npm/chart.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/api/app-icon"><link rel="stylesheet" href="/static/icon-settings.css"></head><body><div class="wrap"><div class="nav"><div class="logo" style="margin-bottom:24px; padding-left:16px;">📥 Media Downloader</div><a href="/" class="{"active" if active_tab=="index" else ""}">📈 Статистика</a><a href="/broadcast" class="{"active" if active_tab=="broadcast" else ""}">📢 Рассылка</a><a href="/users" class="{"active" if active_tab=="users" else ""}">👥 Пользователи</a><a href="/media" class="{"active" if active_tab=="media" else ""}">🎬 Медиатека</a><a href="/settings" class="{"active" if active_tab=="settings" else ""}">⚙️ Настройки</a></div><div class="main">{content}</div></div><script src="/static/icon-settings.js" defer></script></body></html>"""
+    return f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dashboard</title><link rel="stylesheet" href="/static/dashboard.css"><script src="https://cdn.jsdelivr.net/npm/chart.js"></script><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/api/app-icon"><link rel="stylesheet" href="/static/icon-settings.css"></head><body><div class="wrap"><div class="nav"><div class="logo" style="margin-bottom:24px; padding-left:16px;">📥 Media Downloader</div><a href="/" class="{"active" if active_tab=="index" else ""}">📈 Статистика</a><a href="/broadcast" class="{"active" if active_tab=="broadcast" else ""}">📢 Рассылка</a><a href="/users" class="{"active" if active_tab=="users" else ""}">👥 Пользователи</a><a href="/media" class="{"active" if active_tab=="media" else ""}">🎬 Медиатека</a><a href="/settings" class="{"active" if active_tab=="settings" else ""}">⚙️ Настройки</a></div><div class="main">{content}</div></div><script src="/static/icon-settings.js" defer></script></body></html>"""
 
 async def index(request):
     data = get_chart_data(14)
@@ -752,8 +744,17 @@ async def users_page(request):
     rows = ""
     for uid, info in users.items():
         lang = info.get('lang', 'unknown')
-        rows += f"<tr><td>`{uid}`</td><td>{info.get('name','User')}</td><td>{info.get('first_seen','-')}</td><td>{info.get('last_active','-')}</td><td>{lang}</td></tr>"
-    c = f"""<div class="header"><div class="logo">👥 Управление аудиторией</div><a href="/users/export" class="btn btn-secondary">📥 Экспорт JSON</a></div><div class="panel"><h2>Зарегистрированные пользователи ({len(users)})</h2><table><thead><tr><th>Telegram ID</th><th>Имя</th><th>Первая активность</th><th>Последняя активность</th><th>Язык</th></tr></thead><tbody>{rows}</tbody></table></div>"""
+        notify = info.get('admin_notify', True)
+        state = "🔔 вкл" if notify else "🔕 выкл"
+        action = "0" if notify else "1"
+        btn_text = "Отключить" if notify else "Включить"
+        rows += (f"<tr><td>`{uid}`</td><td>{info.get('name','User')}</td><td>{info.get('first_seen','-')}</td>"
+                 f"<td>{info.get('last_active','-')}</td><td>{lang}</td>"
+                 f"<td>{state}<form method=\"post\" action=\"/users/notify\" class=\"inline-form\">"
+                 f"<input type=\"hidden\" name=\"user_id\" value=\"{uid}\">"
+                 f"<input type=\"hidden\" name=\"enabled\" value=\"{action}\">"
+                 f"<button type=\"submit\" class=\"btn btn-secondary btn-sm\">{btn_text}</button></form></td></tr>")
+    c = f"""<div class="header"><div class="logo">👥 Управление аудиторией</div><a href="/users/export" class="btn btn-secondary">📥 Экспорт JSON</a></div><div class="panel"><h2>Зарегистрированные пользователи ({len(users)})</h2><table><thead><tr><th>Telegram ID</th><th>Имя</th><th>Первая активность</th><th>Последняя активность</th><th>Язык</th><th>Уведомления админу</th></tr></thead><tbody>{rows}</tbody></table></div>"""
     return web.Response(text=layout(c, "users"), content_type='text/html')
 
 async def export_users(request):
@@ -764,17 +765,34 @@ async def export_users(request):
         headers={'Content-Disposition': 'attachment; filename="users.json"'}
     )
 
+async def toggle_admin_notify(request):
+    data = await request.post()
+    uid = data.get("user_id", "")
+    if not uid.isdigit():
+        return web.Response(status=400)
+    set_admin_notify(uid, data.get("enabled") == "1")
+    return web.HTTPFound('/users')
+
 async def settings_get(request):
     s = load_settings()
-    c = f"""<div class="header"><div class="logo">⚙️ Настройки системы</div></div><div class="panel"><h2>Конфигурация API и Администратора</h2><form method="post"><div class="form-group"><label>Telegram Bot Token</label><input type="text" name="token" value="{s.get('token','')}" placeholder="123456789:ABC..."></div><div class="form-group"><label>Admin Telegram ID</label><input type="text" name="admin_id" value="{s.get('admin_id','')}" placeholder="987654321"></div><div class="form-group"><label>API Ключ переводчика</label><input type="text" name="translator_api_key" value="{s.get('translator_api_key','')}" placeholder="Ключ для автоперевода"></div><button type="submit" class="btn btn-primary">💾 Сохранить</button></form></div>"""
+    current_dir = safe_folder_name(s.get('save_dir') or DEFAULT_SAVE_DIR)
+    folders = list_download_folders()
+    if current_dir not in folders:
+        folders.append(current_dir)
+    save_options = "".join(
+        f'<option value="{n}"{" selected" if n == current_dir else ""}>{n}</option>' for n in folders
+    )
+    c = f"""<div class="header"><div class="logo">⚙️ Настройки системы</div></div><div class="panel"><h2>Конфигурация API и Администратора</h2><form method="post"><div class="form-group"><label>Telegram Bot Token</label><input type="text" name="token" value="{s.get('token','')}" placeholder="123456789:ABC..."></div><div class="form-group"><label>Admin Telegram ID</label><input type="text" name="admin_id" value="{s.get('admin_id','')}" placeholder="987654321"></div><div class="form-group"><label>API Ключ переводчика</label><input type="text" name="translator_api_key" value="{s.get('translator_api_key','')}" placeholder="Ключ для автоперевода"></div><div class="form-group"><label>Папка для новых видео (внутри /data/downloads)</label><select name="save_dir">{save_options}</select></div><button type="submit" class="btn btn-primary">💾 Сохранить</button></form></div>"""
     return web.Response(text=layout(c + '<div id="icon-settings"></div>', "settings"), content_type='text/html')
 
 async def settings_post(request):
     data = await request.post()
     settings = {
+        **load_settings(),
         "token": data.get("token", "").strip(),
         "admin_id": data.get("admin_id", "").strip(),
-        "translator_api_key": data.get("translator_api_key", "").strip()
+        "translator_api_key": data.get("translator_api_key", "").strip(),
+        "save_dir": safe_folder_name(data.get("save_dir", DEFAULT_SAVE_DIR))
     }
     save_settings(settings)
     return web.Response(text="⚡ Конфигурация сохранена! Перезапустите приложение в Umbrel для применения.", content_type='text/plain')
@@ -843,7 +861,7 @@ async def media_page(request):
     fav_files = favs.get("fav_files", {})
 
     try:
-        all_users = [d for d in os.listdir(MEDIA_BASE) if os.path.isdir(os.path.join(MEDIA_BASE, d))]
+        all_users = [d for d in os.listdir(get_save_root()) if os.path.isdir(os.path.join(get_save_root(), d))]
     except:
         all_users = []
 
@@ -853,7 +871,7 @@ async def media_page(request):
 
     cards = ""
     for username in ordered_users:
-        user_dir = os.path.join(MEDIA_BASE, username)
+        user_dir = os.path.join(get_save_root(), username)
         try:
             all_files = sorted([f for f in os.listdir(user_dir) if f.endswith(('.mp4', '.mp3'))])
         except:
@@ -939,7 +957,7 @@ async def media_file(request):
     filename = request.rel_url.query.get("file", "")
     if not username or not filename or ".." in username or ".." in filename:
         return web.Response(status=400)
-    filepath = os.path.join(MEDIA_BASE, username, filename)
+    filepath = os.path.join(get_save_root(), username, filename)
     if not os.path.exists(filepath):
         return web.Response(status=404)
     ctype = "video/mp4" if filename.endswith(".mp4") else "audio/mpeg"
@@ -980,6 +998,7 @@ async def start_web_server():
     app.router.add_post('/broadcast/send', send_broadcast)
     app.router.add_get('/users', users_page)
     app.router.add_get('/users/export', export_users)
+    app.router.add_post('/users/notify', toggle_admin_notify)
     app.router.add_get('/media', media_page)
     app.router.add_get('/media/file', media_file)
     app.router.add_post('/media/favorite', media_favorite)
